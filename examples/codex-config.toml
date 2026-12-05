@@ -1,0 +1,8 @@
+# Reference only; `agent-bridge install` writes this for you.
+# This is the table form Codex itself writes after it trusts a hook. Do not put a
+# comment above it: Codex rewrote a comment above an inline `hooks = {...}` into a
+# broken table header and could no longer load its own config.
+# It must sit above the first other [table] in ~/.codex/config.toml.
+[hooks]
+SessionStart = [{ hooks = [{ type = "command", command = "/home/rre/.local/bin/agent-bridge register --harness codex" }] }]
+SessionEnd = [{ hooks = [{ type = "command", command = "/home/rre/.local/bin/agent-bridge unregister --harness codex" }] }]

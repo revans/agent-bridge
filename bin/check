@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# The one definition of "passes": formatting, vet, tests. CI and people run this.
+# CHECK_RACE=1 adds the race detector.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+unformatted="$(gofmt -l .)"
+if [ -n "$unformatted" ]; then echo "gofmt needed:"; echo "$unformatted"; exit 1; fi
+go vet ./...
+if [ "${CHECK_RACE:-0}" = 1 ]; then go test -race -count=1 ./...; else go test -count=1 ./...; fi
