@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strconv"
 	"time"
 )
@@ -23,6 +24,7 @@ func EntryFromHook(harness string, stdin io.Reader, getenv func(string) string, 
 	if id == "" {
 		return Entry{}, fmt.Errorf("hook input has no session_id")
 	}
+	h = runningHarness(h, id, getenv)
 	pid := resolvePID(h, getenv, ppid)
 	e := Entry{
 		Harness:  h.Name,
@@ -36,10 +38,37 @@ func EntryFromHook(harness string, stdin io.Reader, getenv func(string) string, 
 	if h.NameField != "" {
 		e.Name = stringField(in, h.NameField)
 	}
-	if h.SocketEnv != "" {
-		e.Socket = getenv(h.SocketEnv)
-	}
+	e.Socket = inboxSocket(h, pid, getenv)
 	return e, nil
+}
+
+// runningHarness is the tool actually running the hook. It differs from the one
+// the command names when a tool runs another's hook config.
+func runningHarness(named Harness, session string, getenv func(string) string) Harness {
+	for _, h := range harnesses {
+		if h.HookEnv != "" && getenv(h.HookEnv) != "" && getenv(h.SessionEnv) == session {
+			return h
+		}
+	}
+	return named
+}
+
+// inboxSocket is where a message to the session goes, or "" when it has no inbox.
+func inboxSocket(h Harness, pid int, getenv func(string) string) string {
+	socket := ""
+	if h.SocketEnv != "" {
+		socket = getenv(h.SocketEnv)
+	}
+	if len(h.LeaderArgs) == 0 {
+		return socket
+	}
+	if !isLeader(pid, h.LeaderArgs) {
+		return ""
+	}
+	if socket == "" {
+		socket = filepath.Join(toolHome(h, getenv), h.LeaderSocket)
+	}
+	return socket
 }
 
 // resolvePID picks the tool's process id: the env var the tool exports, else the

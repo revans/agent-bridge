@@ -32,7 +32,7 @@ func newSendFixture(t *testing.T) *sendFixture {
 func (f *sendFixture) send(t *testing.T, stdin string, env map[string]string, args ...string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
-	err := runSend(args, strings.NewReader(stdin), &out, func(k string) string { return env[k] }, f.reg, f.log, f.tr,
+	err := runSend(args, strings.NewReader(stdin), &out, func(k string) string { return env[k] }, f.reg, f.log, f.tr, "",
 		func() time.Time { return time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC) })
 	return out.String(), err
 }

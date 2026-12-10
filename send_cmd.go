@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -17,17 +18,27 @@ type Transports map[string]func(to Entry, text string) error
 
 // defaultTransports are the real delivery routes.
 func defaultTransports(getenv func(string) string) Transports {
-	codexBin := getenv("AGENT_BRIDGE_CODEX")
-	if codexBin == "" {
-		codexBin = "codex"
+	binary := func(env, name string) string {
+		if path := getenv(env); path != "" {
+			return path
+		}
+		return name
 	}
+	codexBin, grokBin := binary("AGENT_BRIDGE_CODEX", "codex"), binary("AGENT_BRIDGE_GROK", "grok")
 	return Transports{
 		"unix-socket": sendSocket,
 		"codex-queue": func(to Entry, text string) error { return sendCodexQueue(codexBin, to, text) },
+		"grok-leader": func(to Entry, text string) error {
+			h, err := LookupHarness("grok")
+			if err != nil {
+				return err
+			}
+			return sendGrokLeader(grokBin, toolHome(h, getenv), grokTimeout, to, text)
+		},
 	}
 }
 
-func runSend(args []string, stdin io.Reader, stdout io.Writer, getenv func(string) string, reg *Registry, log *SendLog, tr Transports, now func() time.Time) error {
+func runSend(args []string, stdin io.Reader, stdout io.Writer, getenv func(string) string, reg *Registry, log *SendLog, tr Transports, caller string, now func() time.Time) error {
 	fs := flag.NewFlagSet("send", flag.ContinueOnError)
 	to := fs.String("to", "", "target: uuid, uuid prefix (6+ chars) or name")
 	file := fs.String("file", "", "read the message from this file")
@@ -46,7 +57,7 @@ func runSend(args []string, stdin io.Reader, stdout io.Writer, getenv func(strin
 	if err != nil {
 		return err
 	}
-	from := senderFromEnv(entries, getenv)
+	from := senderFromEnv(entries, getenv, caller)
 	if from != nil && from.UUID == target.UUID {
 		return errors.New("refusing to send a message to this same session")
 	}
@@ -106,24 +117,41 @@ func messageBody(args []string, file string, stdin io.Reader) (string, error) {
 }
 
 // senderFromEnv finds the registry entry for the session running this command, using
-// the session id its tool exports to commands it runs. It returns nil when unknown.
-func senderFromEnv(entries []Entry, getenv func(string) string) *Entry {
+// the session id its tool exports to commands it runs. A tool started from inside
+// another inherits that one's id too, so caller, the nearest tool, wins. It returns
+// nil when unknown.
+func senderFromEnv(entries []Entry, getenv func(string) string, caller string) *Entry {
+	var found *Entry
 	for _, h := range harnesses {
-		if h.SessionEnv == "" {
+		if h.SessionEnv == "" || getenv(h.SessionEnv) == "" {
 			continue
 		}
-		id := getenv(h.SessionEnv)
-		if id == "" {
-			continue
+		if found == nil || h.Name == caller {
+			found = &Entry{Harness: h.Name, UUID: getenv(h.SessionEnv)}
 		}
-		for i := range entries {
-			if entries[i].Harness == h.Name && entries[i].UUID == id {
-				return &entries[i]
+	}
+	if found == nil {
+		return nil
+	}
+	for i := range entries {
+		if entries[i].sameSession(found.Harness, found.UUID) {
+			return &entries[i]
+		}
+	}
+	return found
+}
+
+// callerHarness names the tool whose process is the nearest ancestor of pid, or "".
+func callerHarness(getenv func(string) string, pid int) string {
+	for hops := 0; hops < maxAncestorHops && pid > 1; hops++ {
+		for _, h := range harnesses {
+			if exeBase(pid) == h.ProcessName || h.PIDEnv != "" && getenv(h.PIDEnv) == strconv.Itoa(pid) {
+				return h.Name
 			}
 		}
-		return &Entry{Harness: h.Name, UUID: id}
+		pid = parentPID(pid)
 	}
-	return nil
+	return ""
 }
 
 func sendLogFor(reg *Registry) *SendLog {

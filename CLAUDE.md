@@ -1,6 +1,6 @@
 # agent-bridge
 
-One list of the LLM sessions open on this machine, across harnesses (Claude Code, Codex, Grok next), so one session can find another and message it. This repo holds the registry tool. The sending side uses each tool's own route: Claude Code's inbox socket (newline-delimited JSON, `{"type":"user","message":{"role":"user","content":"..."}}`) and `codex queue --thread UUID --message TEXT`.
+One list of the LLM sessions open on this machine, across harnesses (Claude Code, Codex, Grok), so one session can find another and message it. This repo holds the registry tool. The sending side uses each tool's own route: Claude Code's inbox socket (newline-delimited JSON, `{"type":"user","message":{"role":"user","content":"..."}}`), `codex queue --thread UUID --message TEXT`, and for Grok an ACP client of the session's leader.
 
 ## Coding standards (Go)
 - A failing test first, then the code. Table-driven tests where cases share a shape.
@@ -12,12 +12,19 @@ One list of the LLM sessions open on this machine, across harnesses (Claude Code
 - Secrets: the registry never stores a messaging token. It is not needed on Linux.
 - Files hold mode 0600, directories 0700.
 
-## Adding a harness (grok)
+## Adding a harness
 A harness is described, not coded. Add one `Harness` entry to `harnesses` in `harness.go`, then a row of facts you have **observed** (run a throwaway hook that dumps stdin, env and `$PPID`, as `agent-bridge` did for Claude and Codex), not read from docs:
 - the stdin JSON field for the session name, if any;
 - the env var holding the tool's pid, if any, else the executable name to find among ancestors;
 - the env var holding an inbox socket path, if any.
 `TestEveryHarnessIsComplete` and `TestHarnessNamesAreUnique` guard the table. Add a hook test with the real payload.
+
+## Facts that cost an experiment (2026-12-10, grok 1.0.106)
+- Grok runs `~/.claude/settings.json` hooks. A Grok hook has `GROK_HOOK_EVENT` and `GROK_SESSION_ID` (equal to stdin `session_id`); commands it runs have `GROK_SESSION_ID`. A Grok started from inside Claude also inherits `CLAUDE_*`.
+- A window not in leader mode cannot be reached. In leader mode the hook's parent is the `grok agent leader` process, not the window, and the hook has `GROK_LEADER_SOCKET`.
+- A second client (`grok agent --leader --leader-socket S stdio`: `initialize`, `session/load`, `session/prompt`) reaches the live window. The leader acknowledges with `_x.ai/queue/changed`; a busy session queues the prompt and the sender may disconnect. MCP servers and always-approve mode were unchanged by attaching.
+- The leader outlives its windows. `~/.grok/active_sessions.json` lists the sessions windows have open; a send is refused for any other.
+- Seen once, not explained: a window that switched to an existing session did not register it.
 
 ## Facts that cost an experiment (2026-12-04)
 - In a Codex hook, `CODEX_SESSION_ID` and `CODEX_THREAD_ID` are the **parent** session's ids. The hook's own session is `session_id` on stdin. Identity comes from stdin only.

@@ -55,7 +55,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer, getenv func(string) s
 		fmt.Fprintf(stdout, "removed %d dead session(s)\n", n)
 		return err
 	case "send":
-		return runSend(rest, stdin, stdout, getenv, reg, sendLogFor(reg), defaultTransports(getenv), time.Now)
+		return runSend(rest, stdin, stdout, getenv, reg, sendLogFor(reg), defaultTransports(getenv), callerHarness(getenv, ppid), time.Now)
 	case "install", "uninstall":
 		return runInstall(cmd, rest, stdout, getenv)
 	case "harnesses":
