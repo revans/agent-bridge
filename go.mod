@@ -1,4 +1,4 @@
-module agentbridge
+module github.com/revans/agent-bridge
 
 go 1.27
 

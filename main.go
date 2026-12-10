@@ -23,8 +23,8 @@ const usage = `usage: agent-bridge COMMAND
              TARGET is a uuid, a uuid prefix (6+ characters) or a session name
   prune                       remove dead sessions
   harnesses                   show the tools it knows
-  install    [--apply] [--bin-dir DIR] [--config NAME=PATH]   add the hooks to each tool's config
-  uninstall  [--apply] [--config NAME=PATH]                   remove only the hooks install added
+  install    [--apply] [--bin-dir DIR] [--config NAME=PATH]   add hooks, notes and the skill for each tool
+  uninstall  [--apply] [--config NAME=PATH]                   remove only what install added
              (install and uninstall are a dry run unless --apply is given)
 
 The registry is $AGENT_BRIDGE_HOME/sessions.yaml (default ~/.local/share/agent-bridge).`
@@ -106,18 +106,18 @@ func runInstall(cmd string, args []string, stdout io.Writer, getenv func(string)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf("find home directory: %w", err)
+	}
 	if *binDir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return fmt.Errorf("find home directory: %w", err)
-		}
 		*binDir = filepath.Join(home, ".local", "bin")
 	}
 	self, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("find this binary: %w", err)
 	}
-	opts := InstallOptions{Apply: *apply, BinDir: *binDir, Self: self, Configs: configs, Now: time.Now}
+	opts := InstallOptions{Apply: *apply, BinDir: *binDir, Home: home, Self: self, Configs: configs, Now: time.Now}
 	if cmd == "uninstall" {
 		return Uninstall(opts, stdout)
 	}

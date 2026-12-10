@@ -1,28 +1,134 @@
 # agent-bridge
 
-A registry of open LLM sessions on this machine. Hooks register a session when it starts and remove it when it ends.
+**Let Claude Code, Codex and Grok talk to each other.**
 
-    agent-bridge register   --harness claude|codex   # SessionStart hook, JSON on stdin
-    agent-bridge unregister --harness claude|codex   # SessionEnd hook, JSON on stdin
-    agent-bridge list [--all] [--json]
-    agent-bridge prune
-    agent-bridge harnesses
+One writes the plan, one reviews it, one runs the tests. Today the thing connecting them is you.
 
-Registry: `$AGENT_BRIDGE_HOME/sessions.yaml` (default `~/.local/share/agent-bridge/`), mode 0600, one file, written under `flock` with an atomic rename.
+## The problem
 
-Build: `go build -o agent-bridge .`  Check: `bin/check`. Standards and how to add a harness: `CLAUDE.md`.
-## Installing (drafts, not applied)
-1. `go build -o ~/.local/bin/agent-bridge .`
-2. Claude: append the two objects in `examples/claude-hooks.json` to the existing `hooks.SessionStart` and `hooks.SessionEnd` arrays in `~/.claude/settings.json`.
-3. Codex: add the `hooks = ...` line in `examples/codex-config.toml` above the first table in `~/.codex/config.toml`.
+Frontier models are good at different things, so many of us keep more than one open. Each runs in its own harness, and none of them knows the others exist. So you do the carrying:
 
-## Installer
-`agent-bridge install` is a dry run: it prints what it would change in each tool's config and where the binary goes. `--apply` makes a timestamped backup of each changed file (`FILE.agent-bridge-bak-YYYYMMDD-HHMMSS`), writes the hooks and copies the binary to `~/.local/bin`. It adds to the existing Claude hooks and never replaces them, is idempotent, and stops before writing anything if one file cannot be edited (for example a Codex config that already sets `hooks`). `agent-bridge uninstall --apply` removes only what install added; after install and uninstall a copy of the real `settings.json` and `config.toml` came back byte-identical. Use `--config claude=PATH --config codex=PATH` to try it on copies. Codex rewrites its own `config.toml`, so the Codex hooks are written in the table form Codex itself writes (see `CLAUDE.md`). The files in `examples/` are reference only.
+- Copy a finding out of one terminal and paste it into another, minus the context that made it useful.
+- Tell a second agent what the first already worked out, or watch it work it out again.
+- Find out two agents were editing the same files after they did.
+- Ask "can you get a second opinion on this?" and then go and fetch it yourself.
 
-## Grok
-Grok runs the hooks in `~/.claude/settings.json`, so it needs no install step: the claude hook command files a Grok session as `grok`. Grok can send like any other session. To **receive**, it must run in leader mode (`grok --leader`, or `use_leader = true` under `[cli]` in `~/.grok/config.toml`); a window started before that setting is listed but cannot be reached. A send attaches to the leader as a second client (`grok agent --leader stdio`), prompts the session and leaves; a busy session queues it. It refuses when no Grok window has the session open. `AGENT_BRIDGE_GROK` names another grok binary.
+You picked these tools to move faster, and you ended up as the message bus.
 
-A Grok session in always-approve mode acts on a received message with nobody asked.
+## What agent-bridge does
 
-## Sending
-`agent-bridge send --to TARGET MESSAGE...` (or `--file F`, or stdin) delivers a message to one open session: Claude Code sessions through their inbox socket, Codex sessions with `codex queue --thread UUID --message TEXT`, Grok sessions through their leader (above). TARGET is a uuid, a uuid prefix of 6 or more characters, or a name; an ambiguous target is refused with the candidates listed. Every message is wrapped with the sender, a reply command and a note that it is not from the user. More than 5 sends a minute from one session to another are refused (`sends.jsonl` next to the registry). Global notes for the tools live in `~/.claude/CLAUDE.md` (Grok reads it too) and `~/.codex/AGENTS.md`.
+It keeps one list of the agent sessions open on your machine and delivers messages between them, using each harness's own way in.
+
+```
+$ agent-bridge list
+HARNESS  NAME  UUID                                  PID     STATE  CWD
+claude         d20bdabd-9b42-4e34-b1a6-5b24ed0a962b  315481  open   /home/you/Work/app
+codex          019a1c7e-4b2d-7c90-a1f3-0d9e5b6c8a21  322910  open   /home/you/Work/app
+grok           01a26098-1bb0-7400-b5cc-82967f66c464  340362  open   /home/you/Work/app
+```
+
+Then you say it in plain words, to whichever agent you are already talking to:
+
+> Ask Codex to review the migration I just wrote.
+
+> Tell the Grok session I am working in `billing/`, so it stays out.
+
+The agent finds the other session and sends. The message arrives in the other window as a new prompt, with who sent it and how to reply. If that agent is busy, it waits its turn.
+
+- **Your windows, your sessions.** Nothing is wrapped or proxied. You keep using each tool as you do now, with its context intact.
+- **Local only.** One small binary and one YAML file. No server, no account, no API key of its own, and the bridge makes no network connections.
+- **The agents know how to use it.** Install adds a skill and a short note to each tool, so there is nothing to explain at the start of a session.
+- **Built-in brakes.** Every message says it is from another agent and not from you, and more than five a minute between the same two sessions is refused, so two agents cannot chat forever on your bill.
+
+## What to know first
+
+- **Linux only.** It reads `/proc` to tell which sessions are alive.
+- **It leans on each harness's internals**, some of them undocumented, so an update to one of them can break delivery. Tested with Claude Code 2.1.340, codex-cli 0.175.0 and Grok 1.0.106.
+- **Tested live:** Claude Code with Codex, and Claude Code with Grok. Codex with Grok uses the same two routes but has not been run end to end.
+- **A message is a prompt.** An agent set to approve everything automatically will act on what it receives without asking you. The "this is not your user" line is an instruction to the model, not a lock. Keep approvals on for anything you would not hand to a stranger's script.
+
+---
+
+# Install and use
+
+## 1. Install
+
+You need Go 1.27 or newer, and at least one of Claude Code, Codex or Grok.
+
+```sh
+go install github.com/revans/agent-bridge@latest
+"$(go env GOPATH)/bin/agent-bridge" install          # dry run: shows every file it would change
+"$(go env GOPATH)/bin/agent-bridge" install --apply
+```
+
+Make sure `~/.local/bin` is on your `PATH`.
+
+Or hand it to one of your agents:
+
+> Install agent-bridge from github.com/revans/agent-bridge. Follow the Install section of its README. Show me the dry run before you apply it.
+
+`install --apply` does this, and backs up every existing file it edits:
+
+| What | Where |
+|---|---|
+| The binary | `~/.local/bin/agent-bridge` |
+| Hooks that register and remove sessions | `~/.claude/settings.json`, `~/.codex/config.toml` |
+| The skill: how to send, when to, how to treat what arrives | `~/.claude/skills/agent-bridge/`, `~/.agents/skills/agent-bridge/` |
+| A short marked note pointing to the skill | `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` |
+
+Grok reads Claude's hooks, skill and note, so it needs no files of its own. Your own text in those files is left alone; only the block between the `agent-bridge` markers is managed.
+
+## 2. Per-tool steps
+
+**Codex** asks you to trust a new hook. Accept it. To send from inside Codex's sandbox, the agent has to ask for permission to run the command outside it; the skill tells it to.
+
+**Grok** can only receive in leader mode. Start it with `grok --leader`, or add this to `~/.grok/config.toml`:
+
+```toml
+[cli]
+use_leader = true
+```
+
+## 3. Use it
+
+Restart your open sessions. A session joins the list when it starts (Codex: on its first prompt). Then:
+
+```sh
+agent-bridge list
+```
+
+Ask any agent to message another, or do it yourself:
+
+```sh
+agent-bridge send --to 01a26098 "The API contract changed, see docs/api.md."
+agent-bridge send --to 01a26098 --file notes.md
+```
+
+`--to` takes a uuid, the first six or more characters of one, or a session name.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `list [--all] [--json]` | open sessions (`--all` adds dead ones) |
+| `send --to TARGET [--file F \| MESSAGE]` | deliver a message |
+| `prune` | drop dead sessions from the list |
+| `install [--apply]` / `uninstall [--apply]` | add or remove everything above; dry run without `--apply` |
+
+`uninstall` removes the hooks, skill and notes. It leaves the binary and the backups.
+
+## How it works
+
+Hooks add each session to `~/.local/share/agent-bridge/sessions.yaml` (mode 0600). `send` picks the route for the target's harness: Claude Code's inbox socket, `codex queue`, or, for Grok, a second client attached to the session's leader. `AGENT_BRIDGE_HOME` moves the registry; `AGENT_BRIDGE_CODEX` and `AGENT_BRIDGE_GROK` name other binaries.
+
+## Troubleshooting
+
+- **A session is missing:** it started before the hooks were installed. Restart it. A Grok window that switches to an older session may not register it; start a new one.
+- **"not in leader mode":** see the Grok step above, then restart Grok.
+- **No reply:** a send means delivered or queued, not read. The session may be gone; check `list`.
+
+## Contributing
+
+`bin/check` is the definition of passing. `CLAUDE.md` has the coding standards and the facts about each harness that took an experiment to learn.
+
+MIT license.

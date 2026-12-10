@@ -32,7 +32,7 @@ func must(t *testing.T, err error) {
 
 func (f fixture) opts(apply bool) InstallOptions {
 	return InstallOptions{
-		Apply: apply, BinDir: f.binDir, Self: f.self,
+		Apply: apply, BinDir: f.binDir, Self: f.self, Home: filepath.Join(f.dir, "home"),
 		Configs: map[string]string{"claude": f.claude, "codex": f.codex},
 		Now:     func() time.Time { return time.Date(2026, 12, 4, 15, 4, 5, 0, time.UTC) },
 	}

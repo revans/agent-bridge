@@ -1,5 +1,5 @@
 {
-  "_comment": "DRAFT. Not applied. Add each object below to the existing array of the same name in ~/.claude/settings.json (hooks.SessionStart and hooks.SessionEnd already have entries; append, do not replace).",
+  "_comment": "Reference only; agent-bridge install writes this for you. By hand: add each object below to the existing array of the same name in ~/.claude/settings.json (hooks.SessionStart and hooks.SessionEnd already have entries; append, do not replace).",
   "hooks": {
     "SessionStart": [
       { "hooks": [ { "type": "command", "command": "\"$HOME/.local/bin/agent-bridge\" register --harness claude", "timeout": 5 } ] }

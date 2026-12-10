@@ -19,6 +19,7 @@ const binaryName = "agent-bridge"
 type InstallOptions struct {
 	Apply   bool              // false = a dry run that writes nothing
 	BinDir  string            // where the binary goes, e.g. ~/.local/bin
+	Home    string            // the user's home: configs, notes and skills live under it
 	Self    string            // the binary to copy there
 	Configs map[string]string // harness name -> config path override
 	Now     func() time.Time
@@ -61,6 +62,7 @@ type configChange struct {
 	mode          os.FileMode
 	before, after []byte
 	changed       bool
+	delete        bool // remove the file instead of writing after
 }
 
 // Install adds the hooks to every managed harness config and puts the binary in
@@ -74,11 +76,16 @@ func Install(o InstallOptions, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	docs, err := planDocs(o, false)
+	if err != nil {
+		return err
+	}
 	needBinary, err := binaryNeedsInstall(o.Self, bin)
 	if err != nil {
 		return err
 	}
 	describe(w, o, changes, "add hooks to", "hooks already present in")
+	describe(w, o, docs, "write", "already current:")
 	fmt.Fprintf(w, "binary: %s\n", map[bool]string{true: "install " + bin, false: bin + " is current"}[needBinary])
 	if !o.Apply {
 		fmt.Fprintln(w, "dry run: nothing written. Run again with --apply.")
@@ -89,21 +96,31 @@ func Install(o InstallOptions, w io.Writer) error {
 			return err
 		}
 	}
-	return applyChanges(o, changes, w)
+	if err := applyChanges(o, append(changes, docs...), w); err != nil {
+		return err
+	}
+	fmt.Fprintln(w, "Restart open sessions so they pick this up.")
+	fmt.Fprintln(w, "Grok receives only in leader mode: add use_leader = true under [cli] in ~/.grok/config.toml.")
+	return nil
 }
 
-// Uninstall removes only the hooks this tool added. It leaves the binary alone.
+// Uninstall removes only what install added. It leaves the binary alone.
 func Uninstall(o InstallOptions, w io.Writer) error {
 	changes, err := planConfigs(o, func(e editor, raw []byte) ([]byte, bool, error) { return e.remove(raw) })
 	if err != nil {
 		return err
 	}
+	docs, err := planDocs(o, true)
+	if err != nil {
+		return err
+	}
 	describe(w, o, changes, "remove hooks from", "no agent-bridge hooks in")
+	describe(w, o, docs, "remove from", "nothing to remove in")
 	if !o.Apply {
 		fmt.Fprintln(w, "dry run: nothing written. Run again with --apply.")
 		return nil
 	}
-	return applyChanges(o, changes, w)
+	return applyChanges(o, append(changes, docs...), w)
 }
 
 func planConfigs(o InstallOptions, edit func(editor, []byte) ([]byte, bool, error)) ([]configChange, error) {
@@ -112,10 +129,7 @@ func planConfigs(o InstallOptions, edit func(editor, []byte) ([]byte, bool, erro
 		if h.ConfigFormat == "" {
 			continue
 		}
-		path, err := configPath(h, o.Configs)
-		if err != nil {
-			return nil, err
-		}
+		path := configPath(h, o)
 		ed, err := editorFor(h.ConfigFormat)
 		if err != nil {
 			return nil, err
@@ -133,18 +147,14 @@ func planConfigs(o InstallOptions, edit func(editor, []byte) ([]byte, bool, erro
 	return out, nil
 }
 
-func configPath(h Harness, overrides map[string]string) (string, error) {
-	if p := overrides[h.Name]; p != "" {
-		return p, nil
+func configPath(h Harness, o InstallOptions) string {
+	if p := o.Configs[h.Name]; p != "" {
+		return p
 	}
-	if strings.HasPrefix(h.ConfigFile, "~/") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("find home directory: %w", err)
-		}
-		return filepath.Join(home, h.ConfigFile[2:]), nil
+	if rest, ok := strings.CutPrefix(h.ConfigFile, "~/"); ok {
+		return filepath.Join(o.Home, rest)
 	}
-	return h.ConfigFile, nil
+	return h.ConfigFile
 }
 
 func readConfig(harness, path string) (configChange, error) {
@@ -180,14 +190,25 @@ func applyChanges(o InstallOptions, changes []configChange, w io.Writer) error {
 		if !c.changed {
 			continue
 		}
-		if c.existed {
+		if !c.existed {
+			if err := os.MkdirAll(filepath.Dir(c.path), 0o755); err != nil {
+				return fmt.Errorf("create directory for %s: %w", c.path, err)
+			}
+		} else if !bytes.Equal(c.before, skillText) { // our own skill needs no backup
 			backup := c.path + ".agent-bridge-bak-" + stamp
 			if err := writeFileAtomic(backup, c.before, c.mode); err != nil {
 				return fmt.Errorf("back up %s: %w", c.path, err)
 			}
 			fmt.Fprintf(w, "backup  %s\n", backup)
-		} else if err := os.MkdirAll(filepath.Dir(c.path), 0o755); err != nil {
-			return fmt.Errorf("create directory for %s: %w", c.path, err)
+		}
+		if c.delete {
+			if err := os.Remove(c.path); err != nil {
+				return fmt.Errorf("remove %s: %w", c.path, err)
+			}
+			if filepath.Base(filepath.Dir(c.path)) == binaryName {
+				os.Remove(filepath.Dir(c.path)) // the skill's own folder; kept if not empty
+			}
+			continue
 		}
 		if err := writeFileAtomic(c.path, c.after, c.mode); err != nil {
 			return err

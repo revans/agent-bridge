@@ -4,5 +4,5 @@
 # broken table header and could no longer load its own config.
 # It must sit above the first other [table] in ~/.codex/config.toml.
 [hooks]
-SessionStart = [{ hooks = [{ type = "command", command = "/home/rre/.local/bin/agent-bridge register --harness codex" }] }]
-SessionEnd = [{ hooks = [{ type = "command", command = "/home/rre/.local/bin/agent-bridge unregister --harness codex" }] }]
+SessionStart = [{ hooks = [{ type = "command", command = "/home/YOU/.local/bin/agent-bridge register --harness codex" }] }]
+SessionEnd = [{ hooks = [{ type = "command", command = "/home/YOU/.local/bin/agent-bridge unregister --harness codex" }] }]
