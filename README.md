@@ -4,6 +4,8 @@
 
 One writes the plan, one reviews it, one runs the tests. Today the thing connecting them is you.
 
+> **Status: proof of concept.** It shows that these harnesses can talk to each other. It has not yet been shown to be a stable way for them to do it.
+
 ## The problem
 
 Frontier models are good at different things, so many of us keep more than one open. Each runs in its own harness, and none of them knows the others exist. So you do the carrying:
@@ -14,6 +16,12 @@ Frontier models are good at different things, so many of us keep more than one o
 - Ask "can you get a second opinion on this?" and then go and fetch it yourself.
 
 You picked these tools to move faster, and you ended up as the message bus.
+
+## Why not build my own harness?
+
+A custom harness is the other way to get several models working together. I did not want to take it. The frontier labs keep adding features to their harnesses, and building my own would mean playing catch-up, feature by feature, for as long as I used it.
+
+I would rather get the benefit of their harnesses as they are, and make them work together. agent-bridge is a proof of concept in that direction: a thin layer between tools you already use, not a replacement for any of them.
 
 ## What agent-bridge does
 
