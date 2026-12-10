@@ -3,6 +3,7 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -15,6 +16,9 @@ import (
 	"time"
 )
 
+//go:embed banner.txt
+var banner string
+
 const usage = `usage: agent-bridge COMMAND
 
   register   --harness NAME   read a SessionStart hook's JSON on stdin and add the session
@@ -24,6 +28,7 @@ const usage = `usage: agent-bridge COMMAND
              TARGET is a uuid, a uuid prefix (6+ characters) or a session name
   prune                       remove dead sessions
   harnesses                   show the tools it knows
+  help                        show this
   version                     show which build this is
   update     [--bin-dir DIR]  download the latest release and install it (needs Go)
   install    [--apply] [--bin-dir DIR] [--config NAME=PATH]   add hooks, notes and the skill for each tool
@@ -49,6 +54,9 @@ func run(args []string, stdin io.Reader, stdout io.Writer, getenv func(string) s
 	}
 	cmd, rest := args[0], args[1:]
 	switch cmd {
+	case "help", "--help", "-h":
+		_, err := fmt.Fprintf(stdout, "%s\n%s\n", banner, usage)
+		return err
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, "agent-bridge", buildVersion(debug.ReadBuildInfo()))
 		return nil
