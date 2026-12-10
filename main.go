@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -23,6 +24,8 @@ const usage = `usage: agent-bridge COMMAND
              TARGET is a uuid, a uuid prefix (6+ characters) or a session name
   prune                       remove dead sessions
   harnesses                   show the tools it knows
+  version                     show which build this is
+  update     [--bin-dir DIR]  download the latest release and install it (needs Go)
   install    [--apply] [--bin-dir DIR] [--config NAME=PATH]   add hooks, notes and the skill for each tool
   uninstall  [--apply] [--config NAME=PATH]                   remove only what install added
              (install and uninstall are a dry run unless --apply is given)
@@ -46,8 +49,13 @@ func run(args []string, stdin io.Reader, stdout io.Writer, getenv func(string) s
 	}
 	cmd, rest := args[0], args[1:]
 	switch cmd {
+	case "version", "--version", "-v":
+		fmt.Fprintln(stdout, "agent-bridge", buildVersion(debug.ReadBuildInfo()))
+		return nil
 	case "register", "unregister":
 		return runHook(cmd, rest, stdin, getenv, ppid, reg)
+	case "update":
+		return runUpdate(rest, stdout, buildVersion(debug.ReadBuildInfo()), execCommand)
 	case "list":
 		return runList(rest, stdout, reg, getenv)
 	case "prune":

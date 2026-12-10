@@ -118,6 +118,14 @@ agent-bridge send --to 01a26098 --file notes.md
 
 agent-bridge does not name sessions; it shows the name each harness already holds, so use `/rename NAME` in Claude Code, Codex or Grok (Claude Code also takes `claude -n NAME` at start). A rename shows up the next time you run `list`. Unnamed sessions get whatever title the harness generates. The names are read from files the harnesses do not document, so an update could blank them; the uuid keeps working.
 
+## Update
+
+```sh
+agent-bridge update
+```
+
+It downloads the latest release with Go and has the new build install itself, so the program, the skill and the notes stay matched. It runs only when you type it. A new release can take a few minutes to be visible to Go.
+
 ## Commands
 
 | Command | Does |
@@ -125,6 +133,8 @@ agent-bridge does not name sessions; it shows the name each harness already hold
 | `list [--all] [--json]` | open sessions (`--all` adds dead ones) |
 | `send --to TARGET [--file F \| MESSAGE]` | deliver a message |
 | `prune` | drop dead sessions from the list |
+| `version` | which build you have |
+| `update` | download the latest release and install it |
 | `install [--apply]` / `uninstall [--apply]` | add or remove everything above; dry run without `--apply` |
 
 `uninstall` removes the hooks, skill and notes. It leaves the binary and the backups.
