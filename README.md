@@ -56,9 +56,9 @@ The agent finds the other session and sends. The message arrives in the other wi
 You need Go 1.27 or newer, and at least one of Claude Code, Codex or Grok.
 
 ```sh
-go install github.com/revans/agent-bridge@latest
-"$(go env GOPATH)/bin/agent-bridge" install          # dry run: shows every file it would change
-"$(go env GOPATH)/bin/agent-bridge" install --apply
+GOBIN="$HOME/.local/bin" go install github.com/revans/agent-bridge@latest
+~/.local/bin/agent-bridge install          # dry run: shows every file it would change
+~/.local/bin/agent-bridge install --apply
 ```
 
 Make sure `~/.local/bin` is on your `PATH`.
