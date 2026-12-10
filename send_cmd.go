@@ -53,6 +53,7 @@ func runSend(args []string, stdin io.Reader, stdout io.Writer, getenv func(strin
 	if err != nil {
 		return err
 	}
+	entries = withCurrentNames(entries, getenv)
 	target, err := ResolveTarget(entries, *to)
 	if err != nil {
 		return err

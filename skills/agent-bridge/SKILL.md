@@ -12,6 +12,8 @@ Claude Code, Codex and Grok sessions open on this machine register in one list. 
     agent-bridge list          # harness, name, uuid, pid, state, cwd
     agent-bridge list --json
 
+The name is the one the tool itself gives the session, read each time you run the command. The user sets it with `/rename NAME` in any of the three, or `claude -n NAME` at start. Two sessions can share a name; send to the uuid then.
+
 State is `open`, or `unverified` when your process cannot check it (a sandbox). A session appears once it has started and is removed when it ends. Do not edit the registry file by hand.
 
 If the user names a tool ("tell Codex"), pick the open session of that harness. If more than one fits, use the working directory to choose, and ask the user when it is still unclear.

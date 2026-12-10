@@ -29,10 +29,10 @@ It keeps one list of the agent sessions open on your machine and delivers messag
 
 ```
 $ agent-bridge list
-HARNESS  NAME  UUID                                  PID     STATE  CWD
-claude         d20bdabd-9b42-4e34-b1a6-5b24ed0a962b  315481  open   /home/you/Work/app
-codex          019a1c7e-4b2d-7c90-a1f3-0d9e5b6c8a21  322910  open   /home/you/Work/app
-grok           01a26098-1bb0-7400-b5cc-82967f66c464  340362  open   /home/you/Work/app
+HARNESS  NAME      UUID                                  PID     STATE  CWD
+claude   reviewer  d20bdabd-9b42-4e34-b1a6-5b24ed0a962b  315481  open   /home/you/Work/app
+codex    builder   019a1c7e-4b2d-7c90-a1f3-0d9e5b6c8a21  322910  open   /home/you/Work/app
+grok     tester    01a26098-1bb0-7400-b5cc-82967f66c464  340362  open   /home/you/Work/app
 ```
 
 Then you say it in plain words, to whichever agent you are already talking to:
@@ -113,6 +113,10 @@ agent-bridge send --to 01a26098 --file notes.md
 ```
 
 `--to` takes a uuid, the first six or more characters of one, or a session name.
+
+### Naming sessions
+
+agent-bridge does not name sessions; it shows the name each harness already holds, so use `/rename NAME` in Claude Code, Codex or Grok (Claude Code also takes `claude -n NAME` at start). A rename shows up the next time you run `list`. Unnamed sessions get whatever title the harness generates. The names are read from files the harnesses do not document, so an update could blank them; the uuid keeps working.
 
 ## Commands
 

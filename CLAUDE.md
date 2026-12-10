@@ -37,5 +37,11 @@ A harness is described, not coded. Add one `Harness` entry to `harnesses` in `ha
 - **Codex runs commands in a sandbox with its own PID namespace.** From there every host pid looks gone, so a pid check made `list` empty and Codex reported "no open sessions" (2026-12-04, reproduced with `codex sandbox -- agent-bridge list`). Entries record `pid_ns`; an entry from another namespace is `unverified`, never `dead`, and `prune` keeps it. Run `codex sandbox -- COMMAND` to test as the sandbox does.
 - **The default Codex sandbox cannot send:** the unix-socket connect fails with `operation not permitted` (also with `sandbox_workspace_write.network_access=true`; the right setting, if any, is not found) and the registry directory is read-only. Sending from Codex needs the command run outside the sandbox. A delivered send that cannot write `sends.jsonl` still exits 0 with a warning.
 
+## Where each tool keeps a session's name (observed 2026-12-10 after a rename in each)
+- Claude Code: `~/.claude/sessions/<pid>.json`, `name` (and `nameSource`, `tmux`); changes on `/rename`.
+- Codex: `~/.codex/session_index.jsonl`, `thread_name` by `id`; written on `/rename` before the first prompt.
+- Grok: `~/.grok/sessions/<cwd>/<uuid>/summary.json`, `generated_title`; `title_is_manual` after `/rename`.
+The bridge reads these when asked (`names.go`) and never writes them.
+
 ## What install teaches the tools
 `skills/agent-bridge/SKILL.md` and `skills/notes.md` are embedded in the binary. A harness with its own global notes names them with `NotesFile` and `SkillsDir`. A change in behavior an agent should know about goes in the skill; keep the note to what a session must know before it reads the skill.

@@ -49,7 +49,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer, getenv func(string) s
 	case "register", "unregister":
 		return runHook(cmd, rest, stdin, getenv, ppid, reg)
 	case "list":
-		return runList(rest, stdout, reg)
+		return runList(rest, stdout, reg, getenv)
 	case "prune":
 		n, err := reg.Prune()
 		fmt.Fprintf(stdout, "removed %d dead session(s)\n", n)
@@ -140,7 +140,7 @@ func runHook(cmd string, args []string, stdin io.Reader, getenv func(string) str
 	return reg.Unregister(e.Harness, e.UUID)
 }
 
-func runList(args []string, stdout io.Writer, reg *Registry) error {
+func runList(args []string, stdout io.Writer, reg *Registry, getenv func(string) string) error {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
 	all := fs.Bool("all", false, "include dead sessions")
 	asJSON := fs.Bool("json", false, "print JSON")
@@ -151,6 +151,7 @@ func runList(args []string, stdout io.Writer, reg *Registry) error {
 	if err != nil {
 		return err
 	}
+	entries = withCurrentNames(entries, getenv)
 	if *asJSON {
 		return json.NewEncoder(stdout).Encode(entries)
 	}
